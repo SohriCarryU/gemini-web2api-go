@@ -40,6 +40,11 @@ type RuntimeConfig struct {
 	// 单位是字节不是 token：实测上游的墙按字节走，跟语言无关，见 messages.go。
 	// 0 = 关掉检查（原样发出，由上游从尾部静默截断）。
 	MaxPromptBytes int `json:"max_prompt_bytes"`
+	// ProxyDisableKeepalive 为 true 时，代理请求每次都新建 stdlib client 和
+	// TCP/CONNECT 连接，不缓存 client，也不复用空闲连接。默认 false。
+	// 适合 Resin 这类按新连接重新随机出口的上游代理池网关；代价是每次请求
+	// 都要重新握手、没有连接复用带来的吞吐和延迟收益。
+	ProxyDisableKeepalive bool `json:"proxy_disable_keepalive"`
 }
 
 const runtimeConfigKey = "runtime_config"
@@ -65,11 +70,12 @@ func initRuntimeConfig() {
 		Impersonate:     cfg.Impersonate,
 		GeminiBL:        cfg.GeminiBL,
 
-		ProxyCooldownMin: cfg.ProxyCooldownMin,
-		FallbackDirect:   cfg.FallbackDirect,
-		FallbackAnon:     cfg.FallbackAnon,
-		GeminiBLAuto:     cfg.GeminiBLAuto,
-		MaxPromptBytes:   cfg.MaxPromptBytes,
+		ProxyCooldownMin:      cfg.ProxyCooldownMin,
+		FallbackDirect:        cfg.FallbackDirect,
+		FallbackAnon:          cfg.FallbackAnon,
+		GeminiBLAuto:          cfg.GeminiBLAuto,
+		MaxPromptBytes:        cfg.MaxPromptBytes,
+		ProxyDisableKeepalive: cfg.ProxyDisableKeepalive,
 	}
 	if raw := kvGet(runtimeConfigKey); raw != "" {
 		saved := base

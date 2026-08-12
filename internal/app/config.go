@@ -39,6 +39,10 @@ type Config struct {
 	GeminiBLAuto bool `json:"gemini_bl_auto"`
 	// 单次请求 prompt 的 UTF-8 字节上限，0 = 不限。
 	MaxPromptBytes int `json:"max_prompt_bytes"`
+	// 走代理时禁用 stdlib client 缓存和 keep-alive，每次请求新建连接。
+	// 对 Resin 这类按新 TCP 连接重新挑出口的上游代理池网关特别有用。
+	// 默认 false：复用连接，避免频繁握手。
+	ProxyDisableKeepalive bool `json:"proxy_disable_keepalive"`
 }
 
 var (
@@ -76,7 +80,8 @@ func defaultConfig() Config {
 		GeminiBLAuto:     true,
 		// 实测上游的墙在约 13 万 UTF-8 字节：129,950 字节中英文各 3/3 过，
 		// 135,990 字节各 1/3，141,920 字节各 1/3。取 128000 留一点余量。
-		MaxPromptBytes: 128000,
+		MaxPromptBytes:        128000,
+		ProxyDisableKeepalive: false,
 	}
 }
 

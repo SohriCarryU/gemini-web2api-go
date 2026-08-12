@@ -105,17 +105,28 @@ var (
 
 // getStdlibClient returns an http.Client routed through proxyURL.
 // proxyURL must not be empty (caller checks).
+// ProxyDisableKeepalive 开启时每次返回新的 client，Transport 关闭 keep-alive，
+// 因此每次请求都会新建到上游代理的连接；关闭时按 proxyURL 缓存并复用空闲连接。
 func getStdlibClient(proxyURL string) *http.Client {
-	if cached, ok := stdlibClientCache.Load(proxyURL); ok {
-		return cached.(*http.Client)
+	disableKeepAlive := rtCfg().ProxyDisableKeepalive
+	if !disableKeepAlive {
+		if cached, ok := stdlibClientCache.Load(proxyURL); ok {
+			return cached.(*http.Client)
+		}
 	}
 	t := &http.Transport{
 		MaxIdleConns:        100,
 		MaxIdleConnsPerHost: 20,
 		IdleConnTimeout:     90 * time.Second,
+		DisableKeepAlives:   disableKeepAlive,
 		DisableCompression:  false,
 		// 走代理时不强求 HTTP/2，部分代理不支持。
 		ForceAttemptHTTP2: false,
+	}
+	if disableKeepAlive {
+		t.MaxIdleConns = 0
+		t.MaxIdleConnsPerHost = 0
+		t.IdleConnTimeout = 0
 	}
 	if u, err := url.Parse(proxyURL); err == nil {
 		t.Proxy = http.ProxyURL(u)
@@ -128,7 +139,9 @@ func getStdlibClient(proxyURL string) *http.Client {
 			return http.ErrUseLastResponse
 		},
 	}
-	stdlibClientCache.Store(proxyURL, c)
+	if !disableKeepAlive {
+		stdlibClientCache.Store(proxyURL, c)
+	}
 	return c
 }
 

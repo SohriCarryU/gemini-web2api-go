@@ -314,6 +314,7 @@ I've successfully defined..."
 | 每 slot 并发 / RPM / RPH | 限流额度，0 = 不限 |
 | Prompt 字节上限 | 超了：挂 cookie 时转成文本附件发（可用长度到约 16 万字节），没挂时返回 400 `context_length_exceeded`。都不静默截断。按 UTF-8 字节算（上游的墙跟 token 无关），默认 128000。0 = 不限 |
 | 重试次数 / 重试间隔 / 上游超时 | |
+| 代理请求每次新建连接 | 关闭代理请求的 client 缓存和 keep-alive，每次请求都新建 TCP/CONNECT 连接。Resin 这类按新连接重新随机出口 IP 的代理池网关必须开启；默认关，开启后每次请求会增加握手开销 |
 | 明细保留天数 | 过期只删明细，聚合数据永久保留 |
 | TLS 指纹 | `chrome_146`（默认）/ `chrome_144` / `chrome_133` / `firefox_147` / `safari_16_0` / `safari_ios_17_0` |
 | Gemini `bl` 版本 | 上游前端版本号，过期时改这里 |
