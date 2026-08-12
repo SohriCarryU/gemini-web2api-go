@@ -262,6 +262,7 @@ Saving takes effect **immediately**, no restart. Values live in the database and
 | Per-slot concurrency / RPM / RPH | rate limits, 0 = unlimited |
 | Prompt byte cap | over the cap: with a cookie the history is sent as a text attachment (usable length up to ~160,000 bytes), without one the request is rejected with 400 `context_length_exceeded`. Neither path truncates silently. Counted in UTF-8 bytes (the upstream limit is byte-based, not token-based), default 128000. 0 = unlimited |
 | Retry attempts / retry delay / upstream timeout | |
+| Fresh proxy connection per request | disables client caching and keep-alive for proxied requests so each request opens a new TCP/CONNECT connection. Required for proxy-pool gateways such as Resin that pick a new egress IP only on new connections. Default off; on adds handshake overhead per request |
 | Detail retention days | only request details expire; aggregates are kept forever |
 | TLS fingerprint | `chrome_146` (default) / `chrome_144` / `chrome_133` / `firefox_147` / `safari_16_0` / `safari_ios_17_0` |
 | Gemini `bl` version | upstream frontend build id, change it here when it expires |
