@@ -146,10 +146,10 @@ type StreamResult struct {
 	TotalMs      int64
 }
 
-// RateLimitError 表示所有 IP slot 都达到了限流上限。
-// HTTP handler 看到这个错时返回 429 给客户端。
+// RateLimitError 表示所有 IP slot 都达到限流上限，或代理池当前没有健康入口。
+// HTTP handler 看到这个错时统一返回现有的 429 / ip_slot_full，保持 API 兼容。
 type RateLimitError struct {
-	Reason  string // "concurrent" / "rpm" / "rph"
+	Reason  string // "concurrent" / "rpm" / "rph" / "unavailable"
 	ProxyID int64  // 0 = 直连 slot 满
 }
 
@@ -157,14 +157,17 @@ func (e *RateLimitError) Error() string {
 	if e.ProxyID == 0 {
 		return "direct IP slot full: " + e.Reason + " limit reached (configure proxies to scale)"
 	}
+	if e.Reason == "unavailable" {
+		return "all proxy slots unavailable: no enabled/cooldown-ready proxy"
+	}
 	return "all proxy slots full: " + e.Reason + " limit reached"
 }
 
-// acquireSlot 选一个有容量的 slot 给本次请求用。
-// 优先级：代理池里有容量的代理 → 直连。
-// 全满返回 *RateLimitError。
+// acquireSlot 选择本次请求的出口。返回值 acquired 表示是否实际占用了本地 IP
+// slot；只有 acquired=true 才能在结束时 releaseSlot。
 //
-// 调用方拿到 (proxy, ok=true) 必须配 deferred releaseSlot()。
+// 普通模式会选择有容量的代理并 acquire；代理网关模式只做健康代理选择，不把
+// 单个网关 URL 当成真实 IP slot。没有代理池时以及 fallback_direct 仍使用直连 slot。
 func acquireSlot(preferProxyID int64) (Proxy, bool, error) {
 	// 1. 先试代理池（如果配了）
 	proxyMu.RLock()
@@ -172,7 +175,12 @@ func acquireSlot(preferProxyID int64) (Proxy, bool, error) {
 	proxyMu.RUnlock()
 
 	if hasProxies {
-		if p, ok := pickProxyPreferring(preferProxyID); ok {
+		gatewayMode := rtCfg().ProxyGatewayMode
+		if gatewayMode {
+			if p, ok := pickUsableProxyPreferring(preferProxyID); ok {
+				return p, false, nil
+			}
+		} else if p, ok := pickProxyPreferring(preferProxyID); ok {
 			return p, true, nil
 		}
 		// 代理池里有代理但一个都用不上（限流满 / 全禁用 / 全熔断且没过冷却）。
@@ -180,7 +188,11 @@ func acquireSlot(preferProxyID int64) (Proxy, bool, error) {
 		// 悄悄直连等于把这个前提废掉，而且日志上只是几条普通请求，很难发现。
 		// 要可用性优先于隐藏 IP 的部署可以打开 fallback_direct。
 		if !rtCfg().FallbackDirect {
-			return Proxy{}, false, &RateLimitError{Reason: "rph", ProxyID: -1}
+			reason := "rph"
+			if len(usableProxies()) == 0 {
+				reason = "unavailable"
+			}
+			return Proxy{}, false, &RateLimitError{Reason: reason, ProxyID: -1}
 		}
 		if ok, reason := trySlotAcquire(0); ok {
 			logf("[proxy] 代理池无可用出口，本次退回直连（fallback_direct 已开）")
@@ -202,8 +214,11 @@ func acquireSlot(preferProxyID int64) (Proxy, bool, error) {
 // 而连试 3 个都不行基本说明是池子整体的问题，不是撞上个别坏号。
 const maxCookieTries = 3
 
-// releaseSlot 释放占用。proxyID=0 表示直连。
-func releaseSlot(proxyID int64) {
+// releaseSlot 只释放确实 acquire 过的 slot。proxyID=0 表示直连。
+func releaseSlot(proxyID int64, acquired bool) {
+	if !acquired {
+		return
+	}
 	slotRelease(proxyID)
 }
 
@@ -280,12 +295,12 @@ func streamGenerateWithFiles(prompt, latest string, mc ModelConfig, pending []pe
 	}
 
 	// 通过限流器拿一个 slot（代理或直连）。所有 slot 满 → 直接 429。
-	p, slotOK, slotErr := acquireSlot(preferProxy)
-	if !slotOK {
+	p, slotAcquired, slotErr := acquireSlot(preferProxy)
+	if slotErr != nil {
 		return attrib(slotErr)
 	}
 	picked = p
-	defer releaseSlot(picked.ID) // picked.ID=0 表示直连 slot
+	defer releaseSlot(picked.ID, slotAcquired) // gateway mode 没 acquire，不释放
 
 	// picked.URL 为空 = 直连 slot。代理只有代理池一个入口，没有别的兜底出口了
 	// （原来那个「静态代理」字段已并进池子，见 seedProxiesFromConfig）。

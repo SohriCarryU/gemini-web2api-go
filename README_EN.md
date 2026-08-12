@@ -295,6 +295,7 @@ Saving takes effect **immediately**, no restart. Values live in the database and
 | Prompt byte cap | over the cap: with a cookie the history is sent as a text attachment (usable length up to ~160,000 bytes), without one the request is rejected with 400 `context_length_exceeded`. Neither path truncates silently. Counted in UTF-8 bytes (the upstream limit is byte-based, not token-based), default 128000. 0 = unlimited |
 | Retry attempts / retry delay / upstream timeout | |
 | Fresh proxy connection per request | disables client caching and keep-alive for proxied requests so each request opens a new TCP/CONNECT connection. Required for proxy-pool gateways such as Resin that pick a new egress IP only on new connections. Default off; on adds handshake overhead per request |
+| Proxy gateway mode | does not treat one proxy URL as one real IP slot, so local concurrency/RPM/RPH limits are not applied to the gateway entry. Enabled/circuit-breaker/cooldown checks still apply. Leave off for ordinary static proxies |
 | Detail retention days | only request details expire; aggregates are kept forever |
 | TLS fingerprint | `chrome_146` (default) / `chrome_144` / `chrome_133` / `firefox_147` / `safari_16_0` / `safari_ios_17_0` |
 | Gemini `bl` version | upstream frontend build id, change it here when it expires |
@@ -413,6 +414,12 @@ Supported proxy schemes:
 - Once any proxy is configured, requests **never fall back to a direct connection** (so a full pool can't end up burning the host IP)
 - 5 failures trip the circuit breaker (resettable from the panel)
 - All proxies full → HTTP 429 (no Google quota consumed; retry once a slot frees up)
+
+**Resin, Clash, and self-hosted proxy-pool gateways** should enable both
+`proxy_disable_keepalive=true` and `proxy_gateway_mode=true`. The first opens a fresh connection to
+the gateway for every request so it can choose a new real egress; the second prevents that multi-egress
+gateway URL from being rate-limited locally as one IP slot. Gateway mode still rejects disabled or
+circuit-broken entries whose cooldown has not elapsed.
 
 **Environment variables `HTTPS_PROXY` / `ALL_PROXY` are ignored.** Proxies come only from the proxy pool (`--proxy` / `config.json` merely seed the pool at startup). Otherwise a stray `export` on the host would silently change the exit IP while the panel still showed a direct connection, which makes troubleshooting misleading.
 

@@ -671,7 +671,8 @@ func classifyError(errStr string) string {
 		// 上游返回 200 但一个内容帧都没有。实测是瞬时拒绝，隔几分钟自行恢复，
 		// 跟频率/并发/累积次数都无关，重试即可。
 		return "upstream_rejected"
-	case strings.Contains(errStr, "slot full") || strings.Contains(errStr, "limit reached"):
+	case strings.Contains(errStr, "slot full") || strings.Contains(errStr, "limit reached") ||
+		strings.Contains(errStr, "all proxy slots unavailable"):
 		return "rate_limited_local"
 	case strings.Contains(errStr, "upstream HTTP 302"), strings.Contains(errStr, "sorry"):
 		return "blocked_sorry"

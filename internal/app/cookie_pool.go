@@ -495,11 +495,11 @@ type CookieCheck struct {
 // 只抓页面，不发对话，不消耗生成配额。
 func checkAccountCookie(a CookieAccount) CookieCheck {
 	t0 := time.Now()
-	picked, ok, err := acquireSlot(a.ProxyID)
-	if !ok {
+	picked, slotAcquired, err := acquireSlot(a.ProxyID)
+	if err != nil {
 		return CookieCheck{Detail: "拿不到出口：" + err.Error()}
 	}
-	defer releaseSlot(picked.ID)
+	defer releaseSlot(picked.ID, slotAcquired)
 	proxyURL := picked.URL
 	name := picked.Name
 	if name == "" {

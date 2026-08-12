@@ -941,6 +941,8 @@ const RT_GROUPS = [
         hint: '代理连续失败 5 次后歇多久再放回池子。实测被拦的出口 106-121 分钟自恢复，默认 120；0=不恢复，要去代理池页面手动重置' },
       { k: 'proxy_disable_keepalive', label: '代理请求每次新建连接', type: 'bool',
         hint: '为 Resin 等按新连接随机出口的代理池网关关闭 client 缓存和 keep-alive，使每次请求重新选择出口 IP。默认关闭；开启后每次都要重新完成 TCP/CONNECT/TLS 握手' },
+      { k: 'proxy_gateway_mode', label: '代理网关模式', type: 'bool',
+        hint: '适用于 Resin/Clash/自建代理池网关。开启后不对单个代理入口做本地 slot 限流，仍保留健康检查和失败熔断' },
       { k: 'fallback_direct', label: '无可用代理时退回直连', type: 'bool',
         hint: '关：直接返回 429，本机 IP 不会暴露给上游（默认）。开：可用性优先，但上游会看到本机真实出口' },
       { k: 'fallback_anon', label: 'cookie 失效时降级匿名', type: 'bool',

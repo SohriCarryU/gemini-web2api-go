@@ -315,6 +315,7 @@ I've successfully defined..."
 | Prompt 字节上限 | 超了：挂 cookie 时转成文本附件发（可用长度到约 16 万字节），没挂时返回 400 `context_length_exceeded`。都不静默截断。按 UTF-8 字节算（上游的墙跟 token 无关），默认 128000。0 = 不限 |
 | 重试次数 / 重试间隔 / 上游超时 | |
 | 代理请求每次新建连接 | 关闭代理请求的 client 缓存和 keep-alive，每次请求都新建 TCP/CONNECT 连接。Resin 这类按新连接重新随机出口 IP 的代理池网关必须开启；默认关，开启后每次请求会增加握手开销 |
+| 代理网关模式 | 不把单个代理 URL 当成一个真实 IP slot，不对入口执行本地并发/RPM/RPH 限流；仍保留 enabled、失败熔断和冷却判断。普通静态代理保持关闭 |
 | 明细保留天数 | 过期只删明细，聚合数据永久保留 |
 | TLS 指纹 | `chrome_146`（默认）/ `chrome_144` / `chrome_133` / `firefox_147` / `safari_16_0` / `safari_ios_17_0` |
 | Gemini `bl` 版本 | 上游前端版本号，过期时改这里 |
@@ -465,6 +466,11 @@ JSON 形式 `{"cookie": "SID=...; ...", "sapisid": "..."}` 也吃。带 `SAPISID
 - 配了代理后，**不会再退回直连**（避免代理满了把主机 IP 也打爆）
 - 失败 5 次自动熔断（管理面板可手动重置）
 - 全部代理满 → 返回 HTTP 429（不消耗 Google 配额，等空位再重试）
+
+**Resin / Clash / 自建代理池网关**：建议同时开启
+`proxy_disable_keepalive=true` 和 `proxy_gateway_mode=true`。前者保证每次请求新建到网关的
+连接，让网关重新选择真实出口；后者避免把这个多出口网关入口误当成单个 IP slot 做本地
+并发/RPM/RPH 限流。网关模式不会绕过代理健康检查，disabled、熔断且未过冷却的入口仍不会被选中。
 
 **不读 `HTTPS_PROXY` / `ALL_PROXY` 环境变量。** 代理只从代理池里取
 （`--proxy` / `config.json` 只是启动时往池子里播种）——否则宿主机上一个随手 export 的变量会悄悄改变

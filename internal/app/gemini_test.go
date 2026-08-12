@@ -301,6 +301,7 @@ func TestClassifyError(t *testing.T) {
 		{"upstream returned no content frame (raw 381 bytes)", "upstream_rejected"},
 		{"direct IP slot full: rpm limit reached (configure proxies to scale)", "rate_limited_local"},
 		{"all proxy slots full: rph limit reached", "rate_limited_local"},
+		{"all proxy slots unavailable: no enabled/cooldown-ready proxy", "rate_limited_local"},
 		{"upstream HTTP 302: <HTML><HEAD><meta ...", "blocked_sorry"},
 		{"upstream HTTP 429: too many requests", "upstream_429"},
 		{"upstream HTTP 500: internal", "upstream_http_error"},

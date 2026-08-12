@@ -17,5 +17,6 @@
   "cookie_file": "",
   "proxy": "",
   "proxy_disable_keepalive": false,
+  "proxy_gateway_mode": false,
   "log_requests": true
 }

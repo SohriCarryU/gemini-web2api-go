@@ -45,6 +45,9 @@ type RuntimeConfig struct {
 	// 适合 Resin 这类按新连接重新随机出口的上游代理池网关；代价是每次请求
 	// 都要重新握手、没有连接复用带来的吞吐和延迟收益。
 	ProxyDisableKeepalive bool `json:"proxy_disable_keepalive"`
+	// ProxyGatewayMode 为 true 时，代理池条目被视为多出口网关：仍筛选 enabled、
+	// fail_count 和 cooldown，但不对代理入口做本地 concurrent/RPM/RPH slot 限流。
+	ProxyGatewayMode bool `json:"proxy_gateway_mode"`
 }
 
 const runtimeConfigKey = "runtime_config"
@@ -76,6 +79,7 @@ func initRuntimeConfig() {
 		GeminiBLAuto:          cfg.GeminiBLAuto,
 		MaxPromptBytes:        cfg.MaxPromptBytes,
 		ProxyDisableKeepalive: cfg.ProxyDisableKeepalive,
+		ProxyGatewayMode:      cfg.ProxyGatewayMode,
 	}
 	if raw := kvGet(runtimeConfigKey); raw != "" {
 		saved := base

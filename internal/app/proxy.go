@@ -233,32 +233,13 @@ func poolHasProxyURL(url string) bool {
 	return false
 }
 
-// pickProxyWithCapacity 找一个可用（enabled + 没熔断或已过冷却）且限流没满的代理。
-// 返回 (proxy, ok)。所有代理都不可用或都满时返回 ok=false。
-//
-// 跟旧的 pickProxy 区别：会问 trySlotAcquire 看 slot 是否有容量；
-// 调用方拿到的 slot 必须配套调 slotRelease(proxy.ID)。
-func pickProxyWithCapacity() (Proxy, bool) { return pickProxyPreferring(0) }
-
 // pickProxyPreferring 优先挑 preferID 那个出口，它不可用或没容量时才轮询别的。
 //
 // 为什么要粘住：cookie 池和代理池各自独立轮转的话，同一个 Google 账号会在几十个
 // 出口 IP 之间来回跳 —— 这在 Google 眼里正是账号共享的特征。粘不住时宁可换出口
 // 也不排队等，可用性优先。
 func pickProxyPreferring(preferID int64) (Proxy, bool) {
-	proxyMu.RLock()
-	defer proxyMu.RUnlock()
-	if len(proxyCache) == 0 {
-		return Proxy{}, false
-	}
-	now := time.Now().Unix()
-	cooldown := rtCfg().ProxyCooldownMin
-	var pool []Proxy
-	for _, p := range proxyCache {
-		if proxyUsable(p, now, cooldown) {
-			pool = append(pool, p)
-		}
-	}
+	pool := usableProxies()
 	if len(pool) == 0 {
 		return Proxy{}, false
 	}
@@ -272,7 +253,7 @@ func pickProxyPreferring(preferID int64) (Proxy, bool) {
 			}
 		}
 	}
-	// 从轮询起点开始,找第一个 slot 没满的
+	// 从轮询起点开始，找第一个 slot 没满的。
 	start := atomic.AddUint64(&proxyCursor, 1) - 1
 	for i := 0; i < len(pool); i++ {
 		p := pool[(int(start)+i)%len(pool)]
@@ -281,6 +262,42 @@ func pickProxyPreferring(preferID int64) (Proxy, bool) {
 		}
 	}
 	return Proxy{}, false
+}
+
+// pickUsableProxyPreferring 用于代理网关模式：仍按 enabled / 熔断 / cooldown
+// 筛选和轮询，但不把代理入口当成一个真实 IP slot，也不调用 trySlotAcquire。
+func pickUsableProxyPreferring(preferID int64) (Proxy, bool) {
+	pool := usableProxies()
+	if len(pool) == 0 {
+		return Proxy{}, false
+	}
+	if preferID > 0 {
+		for _, p := range pool {
+			if p.ID == preferID {
+				return p, true
+			}
+		}
+	}
+	start := atomic.AddUint64(&proxyCursor, 1) - 1
+	return pool[int(start)%len(pool)], true
+}
+
+// usableProxies 返回当前健康可用代理的快照。
+func usableProxies() []Proxy {
+	proxyMu.RLock()
+	defer proxyMu.RUnlock()
+	if len(proxyCache) == 0 {
+		return nil
+	}
+	now := time.Now().Unix()
+	cooldown := rtCfg().ProxyCooldownMin
+	var pool []Proxy
+	for _, p := range proxyCache {
+		if proxyUsable(p, now, cooldown) {
+			pool = append(pool, p)
+		}
+	}
+	return pool
 }
 
 // recordProxyResult 回写一次请求的结果，并同步更新内存里那一条。
